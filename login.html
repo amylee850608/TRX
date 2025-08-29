@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>管理员登录 - 能量租赁</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { theme: { extend: { colors: { primary: '#e5020d' } } } };
+  </script>
+</head>
+<body class="bg-gray-50 min-h-screen flex items-center justify-center p-4">
+  <div class="bg-white rounded-2xl p-6 border w-full max-w-sm">
+    <div class="text-center text-lg font-bold mb-4">管理员登录</div>
+    <input id="pwd" type="password" class="w-full border rounded px-3 py-2 mb-3" placeholder="输入密码" />
+    <button id="loginBtn" class="w-full py-2 rounded bg-primary text-white">登录</button>
+    <p class="text-xs text-gray-500 mt-3">默认密码 admin123，可在后端环境变量 ADMIN_PASSWORD 中修改。</p>
+  </div>
+
+  <script>
+    const API_BASE = '';
+    document.getElementById('loginBtn').addEventListener('click', async () => {
+      const password = document.getElementById('pwd').value;
+      const res = await fetch(API_BASE + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) });
+      const data = await res.json();
+      if(res.ok){ localStorage.setItem('adm_token', data.token); location.href = 'admin.html'; }
+      else{ alert('登录失败: ' + (data.detail || JSON.stringify(data))); }
+    });
+  </script>
+</body>
+</html>
+
+

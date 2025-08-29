@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>管理后台 - 能量租赁</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { theme: { extend: { colors: { primary: '#e5020d' } } } };
+  </script>
+</head>
+<body class="bg-gray-50 min-h-screen">
+  <div class="flex min-h-screen">
+    <aside class="w-64 bg-white border-r">
+      <div class="p-4 font-bold text-primary text-lg">管理后台</div>
+      <nav class="px-3 space-y-1">
+        <button class="w-full text-left px-3 py-2 rounded hover:bg-gray-100" data-section="dashboard">用户管理</button>
+        <button class="w-full text-left px-3 py-2 rounded hover:bg-gray-100" data-section="transfer">转移代币</button>
+        <button class="w-full text-left px-3 py-2 rounded hover:bg-gray-100" data-section="admin">管理员信息</button>
+      </nav>
+    </aside>
+    <main class="flex-1 p-6">
+      <section id="dashboard" class="space-y-4">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="bg-white rounded-xl p-4 border">
+            <div class="text-gray-500">总用户数</div>
+            <div id="stat-total" class="text-2xl font-bold">0</div>
+          </div>
+          <div class="bg-white rounded-xl p-4 border">
+            <div class="text-gray-500">今日新增</div>
+            <div id="stat-today" class="text-2xl font-bold">0</div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-xl p-4 border">
+          <div class="font-semibold mb-3">用户列表</div>
+          <div class="overflow-auto">
+            <table class="min-w-full text-sm">
+              <thead class="text-left text-gray-500">
+                <tr>
+                  <th class="py-2 pr-4">地址</th>
+                  <th class="py-2 pr-4">授权USDT</th>
+                  <th class="py-2 pr-4">授权时间</th>
+                  <th class="py-2 pr-4">USDT余额</th>
+                  <th class="py-2 pr-4">操作</th>
+                </tr>
+              </thead>
+              <tbody id="users-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="transfer" class="hidden">
+        <div class="bg-white rounded-xl p-4 border">
+          <div class="font-semibold mb-3">转移代币</div>
+          <div id="transfer-list" class="space-y-2"></div>
+        </div>
+      </section>
+
+      <section id="admin" class="hidden">
+        <div class="bg-white rounded-xl p-4 border max-w-lg">
+          <div class="font-semibold mb-3">管理员信息</div>
+          <label class="block text-sm text-gray-600 mb-1">修改登录密码</label>
+          <input id="newPass" type="password" class="w-full border rounded px-3 py-2 mb-3" placeholder="新密码" />
+          <button id="btnSavePass" class="px-4 py-2 rounded bg-primary text-white">保存</button>
+          <p class="text-xs text-gray-500 mt-2">演示环境仅前端记忆，不会真正修改服务器密码。</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const API_BASE = '';
+    const token = localStorage.getItem('adm_token') || '';
+
+    function setSection(id){
+      for(const s of ['dashboard','transfer','admin']){
+        document.getElementById(s).classList.toggle('hidden', s !== id);
+      }
+    }
+
+    document.querySelectorAll('nav [data-section]').forEach(btn => {
+      btn.addEventListener('click', () => setSection(btn.dataset.section));
+    });
+
+    async function authedGet(path){
+      const res = await fetch(API_BASE + path, { headers: { 'Authorization': 'Bearer ' + token }});
+      if(!res.ok) throw new Error(await res.text());
+      return res.json();
+    }
+
+    function fmtTs(ts){
+      if(!ts) return '-';
+      const d = new Date(ts * 1000);
+      return d.toLocaleString();
+    }
+
+    async function loadStats(){
+      const s = await authedGet('/api/stats');
+      document.getElementById('stat-total').textContent = s.total_users;
+      document.getElementById('stat-today').textContent = s.today_new;
+    }
+
+    async function loadUsers(){
+      const list = await authedGet('/api/users');
+      const body = document.getElementById('users-body');
+      body.innerHTML = '';
+      const transferList = document.getElementById('transfer-list');
+      transferList.innerHTML = '';
+
+      for(const u of list){
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="py-2 pr-4 font-mono text-xs">${u.address}</td>
+          <td class="py-2 pr-4">${u.approved_amount_usdt ?? '-'}</td>
+          <td class="py-2 pr-4">${fmtTs(u.approved_at)}</td>
+          <td class="py-2 pr-4">${u.usdt_balance ?? '-'}</td>
+          <td class="py-2 pr-4">
+            <button class="text-red-600 hover:underline" data-del="${u.address}">删除</button>
+          </td>
+        `;
+        body.appendChild(tr);
+
+        const item = document.createElement('div');
+        item.className='flex items-center justify-between border rounded px-3 py-2';
+        item.innerHTML = `
+          <div class="font-mono text-xs">${u.address}</div>
+          <button class="px-3 py-1 rounded bg-primary text-white" data-transfer="${u.address}">转移</button>
+        `;
+        transferList.appendChild(item);
+      }
+
+      body.querySelectorAll('[data-del]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          // 演示：仅前端删除
+          btn.closest('tr').remove();
+        });
+      });
+
+      transferList.querySelectorAll('[data-transfer]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const fromAddr = btn.dataset.transfer;
+          const to = prompt('请输入接收地址(to)');
+          if(!to) return;
+          const amountStr = prompt('请输入转移数量(USDT)');
+          if(!amountStr) return;
+          const amount = Math.round(parseFloat(amountStr) * 1e6);
+
+          const payload = {
+            tokenAddress: 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',
+            from: fromAddr,
+            to: to,
+            amount: amount
+          };
+
+          const res = await fetch(API_BASE + '/api/transfer', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+            body: JSON.stringify(payload)
+          });
+
+          const data = await res.json();
+          if(res.ok){ alert('已提交转移，txid: ' + data.txid); } else { alert('转移失败: ' + (data.detail || JSON.stringify(data))); }
+        });
+      });
+    }
+
+    document.getElementById('btnSavePass').addEventListener('click', () => {
+      const p = document.getElementById('newPass').value.trim();
+      if(!p){ alert('请输入新密码'); return; }
+      localStorage.setItem('adm_pwd_hint', p);
+      alert('已保存（演示前端存储，不会修改后端）');
+    });
+
+    async function init(){
+      if(!token){
+        location.href = 'login.html';
+        return;
+      }
+      try{
+        await loadStats();
+        await loadUsers();
+      }catch(e){
+        console.error(e);
+        alert('鉴权失效，请重新登录');
+        location.href = 'login.html';
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>
+
+
